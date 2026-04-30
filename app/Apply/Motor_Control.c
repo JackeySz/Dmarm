@@ -2,21 +2,22 @@
  * @file        Motor_Control.c
  * @author      Jackey_Shuo
  * @Version     V1.0
- * @date        27-March-2024
- * @brief       
+ * @date        10-04-2026
+ * @brief       EE5106 
  **/
 
 /* Includes ------------------------------------------------------------------*/
 #include "Motor_Control.h"
-#include <math.h>
-pid_t PID_Position_Circle;
-pid_t PID_Speed_Circle;
-move_group_t move_group;
 
-float target_angle = 0;
-float motor_voltage = 0;
-int16_t front_move = 0;
-int16_t back_move = 1;
+pid_t Joint_Speed_PID[6] ;
+pid_t Joint_Position_PID[6] ;
+
+move_group_t move_group;
+motor_heart_beat_info_t motor_heart_beat_info[6];
+
+float Position_Maxoutput[6] = {3,4,3,3,3,3};
+float Tor_Maxoutput[6] = {2,2,2,2,2,2};
+float Intergral_limit[6] = {0.1,0.1,0.5,0.1,0.1,0.1};
 
 void abs_limit(float *a, float ABS_MAX){
 	if(*a > ABS_MAX)
@@ -37,16 +38,41 @@ float abs_function(float x)
 /*
 * @brief Pid初始化
 */
-void Pid_Struct_Init(pid_t* pid, uint32_t Maxoutput, uint32_t Intergral_limit,
-    float 	kp, 
-    float 	ki, 
-    float 	kd)
+void Pid_Struct_Init(pid_t* pid, float Maxoutput[6], float Intergral_limit[6],
+    float 	kp[6], 
+    float 	ki[6], 
+    float 	kd[6])
 {
-	pid->Integral_Limit = Intergral_limit;
-	pid->MaxOutput = Maxoutput;
-	pid->p = kp;
-	pid->i = ki;
-	pid->d = kd;
+	for(uint16_t i = Joint1; i<=Joint6; i++)
+	{
+			pid[i].Integral_Limit = Intergral_limit[i];
+			pid[i].MaxOutput = Maxoutput[i];
+			pid[i].p = kp[i];
+			pid[i].i = ki[i];
+			pid[i].d = kd[i];
+	}
+
+}
+/*
+* @brief 电机心跳包
+*/
+void motor_heart_beat()
+{
+	for(uint8_t i = 0; i < 6; i++)
+	{
+		motor_heart_beat_info[i].offline_max_cnt = 200;
+		motor_heart_beat_info[i].offline_cnt++;
+		if(motor_heart_beat_info[i].offline_cnt > motor_heart_beat_info[i].offline_max_cnt) 
+		{
+			motor_heart_beat_info[i].offline_cnt = motor_heart_beat_info[i].offline_max_cnt;
+			motor_heart_beat_info[i].work_state = OFFLINE;
+		}
+		else 
+		{
+			if(motor_heart_beat_info[i].work_state == OFFLINE)
+				 motor_heart_beat_info[i].work_state =  ONLINE;
+		}
+	}
 }
 
 void Pid_Caculate(pid_t* pid, float measure, float target)
@@ -180,7 +206,14 @@ void velocity_limit(void)
 	motor[Joint6].ctrl.vel_set = 0.4;
 }
 
-
+/**
+************************************************************************
+* @brief:      	arm_moveing_example: 机械臂动作组DEMO
+* @param:      	void
+* @retval:     	void
+* @details:    	速度位置模式    
+************************************************************************
+**/
 void arm_moveing_example(void)
 {
 	static uint16_t cnt;
@@ -289,7 +322,7 @@ motor_id 0x61(数组4) J6  360
 #define MASS            0.30f      // 连杆质量 (kg)
 #define L_CENTER        0.06f      // 旋转中心到质心的距离 (m)
 #define G               9.80665f  
-#define MAX_TORQUE      1.5f      // 最大安全力矩 (Nm)
+#define MAX_TORQUE      2.0f      // 最大安全力矩 (Nm)
 #define TORQUE_CONSTANT (MASS * G * L_CENTER) // 预计算常数
 
 /**
@@ -320,12 +353,12 @@ float single_joint_gravity_conpensation(float angle_rad) {
 **/
 // 长度单位转换为米 (L1-L5 原为厘米)
 #define L2_M  0.250f
-#define L3_M  0.200f
+#define L3_M  0.150f
 #define L4_M  0.06688f
 #define L5_M  0.085f
 
-#define M_BIG   0.362f  // 1, 2, 3号电机重量(kg)
-#define M_SMALL 0.30f  // 4, 5, 6号电机重量(kg)
+#define M_BIG   0.320f  // 1, 2, 3号电机重量(kg)
+#define M_SMALL 0.280f  // 4, 5, 6号电机重量(kg)
 float tau_ff[6]; // 存储 ID 为 1,2,3,4,5,6的前馈力矩
 float th2 ; 
 float th3 ; 
@@ -338,8 +371,8 @@ void multiple_joint_gravity_compensation(float* q) {
     // 1. 计算俯仰轴的绝对姿态角 (Radians)
     // 务必确认 q=0 时是否对应机械臂水平伸直姿态
      th2 = q[Joint2]; 
-     th3 = q[Joint2] - q[Joint3] + 3.1415926f ; 
-     th5 = q[Joint2] - q[Joint3] - q[Joint5] + 3.1415926f;
+     th3 = q[Joint2] + q[Joint3] + 3.1415926f ; 
+     th5 = q[Joint2] + q[Joint3] + q[Joint5] + 3.1415926f;
 
     // 2. 负载质量累加 (只算俯仰轴需要“扛”的重量)
     float mass_load_for_5 = M_SMALL;           // 关节5扛着电机6
@@ -360,15 +393,15 @@ void multiple_joint_gravity_compensation(float* q) {
 
     // 关节 3: 补偿电机 4 (在L3处) + 之后所有电机 (在L4末端)
     // 注意：电机 4 虽是旋转轴，但它的质量对关节 3 产生俯仰力矩
-    float torque_m4 = M_SMALL * g * L3_M * cosf(th3);
-    float torque_m56 = (M_SMALL + M_SMALL) * g * L4_M * cosf(th3);
-    tau_ff[Joint3] = (torque_m4 + torque_m56);
+    
+    float torque_m456 = 3 * M_SMALL * g * L3_M  * cosf(th3);
+    tau_ff[Joint3] = torque_m456;
 
     // 关节 2: 补偿电机 3 + 之后所有电机
     lever_arm2 = L2_M * cosf(th2);
-    L_forearm = (L4_M+L3_M) * cosf(th3);
-    // 关节 2 的力矩 = 电机 3 在 L2 末端的力矩 + 后续负载在 (L2投影 + L4投影) 处的力矩
-    tau_ff[Joint2] = (M_BIG * g * lever_arm2) + (mass_load_for_3 * g * (lever_arm2 + L_forearm));
+    L_forearm = (L3_M+0.060f) * cosf(th3) + lever_arm2;
+    // 关节 2 的力矩 = 电机 3 在 L2 末端的力矩 + 后续负载力矩
+    tau_ff[Joint2] = (M_BIG * g * lever_arm2) + (mass_load_for_3 * g * L_forearm);
 
 		// --- 旋转轴清零 ---
     tau_ff[Joint1] = 0; 
@@ -383,24 +416,81 @@ void multiple_joint_gravity_compensation(float* q) {
     }
 }
 
+/**
+************************************************************************
+* @brief:      	arm_pid_init: 多关节目标控制
+* @param:      	
+* @details:      MIT混合模式
+************************************************************************
+**/
+void Arm_Pid_Init(void)
+{
+	float Speed_kp[6] = {0.15,0.7,0.8,0,0.3,0};
+	float Speed_ki[6] = {0.05,0.1,0.1,0,0.02,0};
+	float Speed_kd[6] = {0,0,0,0,0,0};
+	
+	float Position_kp[6] = {20,80,20,0,7,0};
+	float Position_ki[6] = {0,0,0.05,0,0,0};
+	float Position_kd[6] = {0,0,0,0,0,0};
+	
+	Pid_Struct_Init(Joint_Speed_PID, Tor_Maxoutput, Intergral_limit, Speed_kp, Speed_ki, Speed_kd);
+	Pid_Struct_Init(Joint_Position_PID, Position_Maxoutput, Intergral_limit, Position_kp, Position_ki, Position_kd);
+	
+}
 
+
+/**
+************************************************************************
+* @brief:      	arm_tor_control: 多关节目标控制
+* @param:      	
+* @details:      MIT混合模式
+************************************************************************
+**/
+void Arm_Tor_Control()
+{
+	  float Joint_target_position[6];
+	
+		Joint_target_position[Joint1] = -0.5;
+  	Joint_target_position[Joint2] = 0.6;
+		Joint_target_position[Joint3] = -0.5;
+		Joint_target_position[Joint5] = 0;
+	
+		Cascade_pid_Caculate(&Joint_Position_PID[Joint1],&Joint_Speed_PID[Joint1],motor[Joint1].para.pos, motor[Joint1].para.vel,Joint_target_position[Joint1]);
+	  Cascade_pid_Caculate(&Joint_Position_PID[Joint2],&Joint_Speed_PID[Joint2],motor[Joint2].para.pos, motor[Joint2].para.vel,Joint_target_position[Joint2]);
+		Cascade_pid_Caculate(&Joint_Position_PID[Joint3],&Joint_Speed_PID[Joint3],motor[Joint3].para.pos, motor[Joint3].para.vel,Joint_target_position[Joint3]);
+	  Cascade_pid_Caculate(&Joint_Position_PID[Joint4],&Joint_Speed_PID[Joint4],motor[Joint4].para.pos, motor[Joint4].para.vel,Joint_target_position[Joint4]);
+		Cascade_pid_Caculate(&Joint_Position_PID[Joint5],&Joint_Speed_PID[Joint5],motor[Joint5].para.pos, motor[Joint5].para.vel,Joint_target_position[Joint5]);
+	  Cascade_pid_Caculate(&Joint_Position_PID[Joint6],&Joint_Speed_PID[Joint6],motor[Joint6].para.pos, motor[Joint6].para.vel,Joint_target_position[Joint6]);
+	
+		motor[Joint1].ctrl.tor_set = Joint_Speed_PID[Joint1].pos_out;
+	  motor[Joint2].ctrl.tor_set = Joint_Speed_PID[Joint2].pos_out;
+	  motor[Joint3].ctrl.tor_set = Joint_Speed_PID[Joint3].pos_out;
+	  motor[Joint4].ctrl.tor_set = Joint_Speed_PID[Joint4].pos_out;
+	  motor[Joint5].ctrl.tor_set = Joint_Speed_PID[Joint5].pos_out;
+	  motor[Joint6].ctrl.tor_set = Joint_Speed_PID[Joint6].pos_out;
+	
+}
 
 float six_axis_angle[6];
-void motor_control_task(void) {
-   
-    
+void motor_control_task(void) 
+{      
+	if(Dmarm_Info.Func_Mode==Gravity)
+	{
 		for(uint8_t i = 0; i <= Joint6; i++)
 		{
 			six_axis_angle[i] = motor[i].para.pos;
 		}
     // 2. 实时计算重力补偿力矩
-	
 	  multiple_joint_gravity_compensation(six_axis_angle);
 		motor[Joint2].ctrl.tor_set = tau_ff[Joint2];
 		motor[Joint3].ctrl.tor_set = tau_ff[Joint3];
 	  motor[Joint5].ctrl.tor_set = tau_ff[Joint5];
-    //motor[Joint5].ctrl.tor_set = single_joint_gravity_conpensation(motor[Joint5].para.pos);
-
+	}
+	if(Dmarm_Info.Func_Mode==Moveit)
+	{
+		Arm_Tor_Control();
+	}
+		
 }
 
 

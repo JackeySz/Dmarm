@@ -11,7 +11,7 @@
 /* External variables --------------------------------------------------------*/
 extern UART_HandleTypeDef huart1;
 extern UART_HandleTypeDef huart6;
-
+uint8_t controller_rxbuf[10];
 /*
 *	@brief	在串口6中解析数据
 */
@@ -26,10 +26,9 @@ void USART6_rxDataHandler(uint8_t *rxBuf)
 */
 void USART1_rxDataHandler(uint8_t *rxBuf)
 {
+	memcpy(&controller_rxbuf,rxBuf,10);
+	Controller_Cmd_Update(controller_rxbuf);
 	
-	UART_SendData(rxBuf,huart1);
-
-
-	
+	//UART_SendData(rxBuf,huart1);
 	
 }

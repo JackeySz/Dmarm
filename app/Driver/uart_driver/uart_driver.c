@@ -8,12 +8,14 @@
  
 /* Includes ------------------------------------------------------------------*/
 #include "uart_driver.h"
+#include "controller_protocal.h"
+
 /* External variables --------------------------------------------------------*/
 extern UART_HandleTypeDef huart1;
 extern UART_HandleTypeDef huart6;
 extern DMA_HandleTypeDef hdma_usart6_rx;
 /* Private define -------------------------------------------------------------*/
-#define USART1_RX_BUF_LEN      350
+#define USART1_RX_BUF_LEN      35
 #define USART6_RX_BUF_LEN			42u
 #define USART6_RX_DATA_FRAME_LEN	(21u)	
 /* Private function prototypes -----------------------------------------------*/
@@ -54,36 +56,42 @@ void DRV_UART_IRQHandler(UART_HandleTypeDef *huart)
 	if( __HAL_UART_GET_FLAG(huart, UART_FLAG_IDLE) &&
 		__HAL_UART_GET_IT_SOURCE(huart, UART_IT_IDLE))
 	{
-		uart_rx_idle_callback(huart);
-	}
-	if(huart == &huart1)
-	{
-		/* clear DMA transfer complete flag */
-		__HAL_DMA_DISABLE(huart->hdmarx);
-		/* handle dbus data dbus_buf from DMA */
-		USART1_rxDataHandler(usart1_dma_rxbuf);
-		memset(usart1_dma_rxbuf, 0, USART1_RX_BUF_LEN);
-		/* restart dma transmission */	  
-		__HAL_DMA_ENABLE(huart->hdmarx);
-	} 
-	else if (huart == &huart6)
-	{
-
-/* clear DMA transfer complete flag */
-		__HAL_DMA_DISABLE(huart->hdmarx);
-
-		/* handle dbus data dbus_buf from DMA */
-		if ((USART6_RX_BUF_LEN - huart->hdmarx->Instance->NDTR) == USART6_RX_DATA_FRAME_LEN)
+		__HAL_UART_CLEAR_IDLEFLAG(huart);	
+		
+		if(huart == &huart1)
 		{
-			if(huart->hdmarx->Instance->CR & DMA_SxCR_CT)
-				huart->hdmarx->XferM1CpltCallback(huart->hdmarx);
-			else
-				huart->hdmarx->XferCpltCallback(huart->hdmarx);
-		}
-		/* restart dma transmission */
-		__HAL_DMA_SET_COUNTER(huart->hdmarx, USART6_RX_BUF_LEN);
-		__HAL_DMA_ENABLE(huart->hdmarx);	  
-	}  
+			/* clear DMA transfer complete flag */
+			__HAL_DMA_DISABLE(huart->hdmarx);
+			/* handle dbus data dbus_buf from DMA */
+			USART1_rxDataHandler(usart1_dma_rxbuf);
+			memset(usart1_dma_rxbuf, 0, USART1_RX_BUF_LEN);
+			__HAL_DMA_SET_COUNTER(huart->hdmarx, USART1_RX_BUF_LEN);
+			
+			haurt_heart_beat_info.offline_cnt = 0;
+			
+			/* restart dma transmission */	  
+			__HAL_DMA_ENABLE(huart->hdmarx);
+		} 
+		else if (huart == &huart6)
+		{
+
+	/* clear DMA transfer complete flag */
+			__HAL_DMA_DISABLE(huart->hdmarx);
+
+			/* handle dbus data dbus_buf from DMA */
+			if ((USART6_RX_BUF_LEN - huart->hdmarx->Instance->NDTR) == USART6_RX_DATA_FRAME_LEN)
+			{
+				if(huart->hdmarx->Instance->CR & DMA_SxCR_CT)
+					huart->hdmarx->XferM1CpltCallback(huart->hdmarx);
+				else
+					huart->hdmarx->XferCpltCallback(huart->hdmarx);
+			}
+			/* restart dma transmission */
+			__HAL_DMA_SET_COUNTER(huart->hdmarx, USART6_RX_BUF_LEN);
+			__HAL_DMA_ENABLE(huart->hdmarx);	  
+		}  
+	}
+	
 	
 }
 /**

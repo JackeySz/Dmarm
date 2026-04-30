@@ -12,5 +12,5 @@
 **/
 void usb_data_send(void)
 {
-	CDC_Transmit_FS((uint8_t*)"mode\r",5);
+	//CDC_Transmit_FS((uint8_t*)"mode\r",5);
 }
