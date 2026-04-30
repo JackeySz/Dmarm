@@ -3,6 +3,7 @@
 #include "can_driver.h"
 #include "string.h"
 #include "Motor_Control.h"
+#include "controller_protocal.h"
 motor_t motor[num];
 uint8_t cmd_mode;   // 电机总控标志位 0 使能/失能模式  1 电机控制模式
 /*  
@@ -336,13 +337,19 @@ void Motor_total_control(void)
 		}
 			break;
 		case 2: //电机控制
-			 //angle_limit();
+			 
 		   //velocity_limit();
-				//设置零点
-		   //ctrl_pos_zero();
+			 angle_limit();
 			 ctrl_send();
 			break;
+		case 3:
+			//设置零点
+		   ctrl_pos_zero();
 		default: break;
+	}
+	if(haurt_heart_beat_info.work_state == OFFLINE)
+	{
+		cmd_mode = 0;
 	}
 }
 
@@ -366,21 +373,27 @@ void can1_rx_callback(void)
 	{
  		case 0x0011: 
 				 dm43x0_fbdata(&motor[Joint1], rx_data); 
+		     motor_heart_beat_info[Joint1].offline_cnt = 0;
 		break;
 		case 0x0012: 
 				 dm43x0_fbdata(&motor[Joint2], rx_data); 
+				  motor_heart_beat_info[Joint2].offline_cnt = 0;
 		break;
 		case 0x0013: 
 				 dm43x0_fbdata(&motor[Joint3], rx_data); 
+					 motor_heart_beat_info[Joint3].offline_cnt = 0;
 		break;
 		case 0x0014: 
 				dm43x0_fbdata(&motor[Joint4], rx_data); 
+				 motor_heart_beat_info[Joint4].offline_cnt = 0;
 		break;	
 		case 0x0015: 
 				dm43x0_fbdata(&motor[Joint5], rx_data);
+				 motor_heart_beat_info[Joint5].offline_cnt = 0;
 		break;	
 		case 0x0016: 
 				dm43x0_fbdata(&motor[Joint6], rx_data); 
+				 motor_heart_beat_info[Joint6].offline_cnt = 0;
 		break;	
 		
 		default: break;

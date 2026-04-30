@@ -59,7 +59,7 @@ typedef struct{
 	float ave_rate_pitch;	
 	float ave_rate_roll;
 
-    float temperature;
+  float temperature;
 
 }	base_info_t;
 

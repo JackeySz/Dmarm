@@ -11,18 +11,18 @@ void control_task(void const * argument)
     motor[i].ctrl.kp_set = 0.0f;   // 关闭位置环
     motor[i].ctrl.kd_set = 0.01f;   // 极小阻尼防止自激震荡
 	}
+	Arm_Pid_Init();
 	for(;;)
 	{
-		//imu_update();
-		//rc_heart_beat(&rc_data_union);
 		
-		
-//		arm_moveing_example();
-//			
+
 	  motor_control_task();
+		
 		Motor_total_control();
-//		
-//		usb_data_send();
+		Dmarm_Info_Update();
+    motor_heart_beat();
+		Haurt_Heart_Beat();
+
 		
 		
 		osDelay(2);
